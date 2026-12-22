@@ -4,7 +4,11 @@ Right-click an SFTP folder in KDE Dolphin and choose **Open SSH Terminal Here**.
 
 ## Install or update
 
-You'll need Dolphin on KDE Frameworks 6, Konsole, Bash, the OpenSSH client and KDialog. Run these commands from the directory containing this README, as your regular user:
+You'll need Dolphin on KDE Frameworks 6, Konsole, Bash, the OpenSSH client and KDialog.
+
+Install both `open-ssh` and `open-ssh.desktop` into `~/.local/share/kio/servicemenus/` and mark both files as executable. If `XDG_DATA_HOME` is set, use `$XDG_DATA_HOME/kio/servicemenus/` instead.
+
+Run these commands from the directory containing this README, as your regular user:
 
 ```bash
 menu="${XDG_DATA_HOME:-$HOME/.local/share}/kio/servicemenus"
@@ -12,7 +16,7 @@ install -d "$menu"
 install -m 755 open-ssh open-ssh.desktop "$menu/"
 ```
 
-KDE requires the user-installed `.desktop` file to be executable. If the action doesn't appear, reopen Dolphin and check that it's enabled under Settings > Configure Dolphin > Context Menu.
+If the action doesn't appear, reopen Dolphin and check that it's enabled under Settings > Configure Dolphin > Context Menu.
 
 ## Use an SSH profile
 
