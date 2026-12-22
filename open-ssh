@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -eu
+
+fail() {
+    kdialog --error "$1"
+    exit 1
+}
+
+# Set decoded directly so trailing newlines survive. Never interpret literal backslashes.
+decode() {
+    local rest=$1 hex byte
+    decoded=
+    while [[ $rest == *%* ]]; do
+        decoded+=${rest%%\%*}
+        rest=${rest#*%}
+        hex=${rest:0:2}
+        [[ $hex =~ ^[[:xdigit:]]{2}$ && $hex != 00 ]] || fail 'Invalid SFTP URL encoding.'
+        printf -v byte '%b' "\\x$hex"
+        decoded+=$byte
+        rest=${rest:2}
+    done
+    decoded+=$rest
+}
+
+url_pattern='^sftp://(([^/?#]+)@)?([a-zA-Z0-9_][a-zA-Z0-9_.-]*|\[[0-9a-fA-F:.]+\])(:([0-9]{1,5}))?(/[^?#]*)?$'
+[[ $# == 1 && $1 =~ $url_pattern ]] || fail 'Select one SFTP directory with a valid SSH address.'
+user=${BASH_REMATCH[2]}
+host=${BASH_REMATCH[3]}
+port=${BASH_REMATCH[5]}
+path=${BASH_REMATCH[6]}
+host=${host#\[}
+host=${host%\]}
+
+args=(-t)
+if [[ -n $port ]]; then
+    (( 10#$port > 0 && 10#$port <= 65535 )) || fail 'Invalid SSH port.'
+    args+=(-p "$port")
+fi
+if [[ -n $user ]]; then
+    decode "$user"
+    [[ $decoded != *:* ]] || fail 'Passwords in SFTP URLs are not supported. Use SSH authentication instead.'
+    username_pattern='^[a-zA-Z0-9_][a-zA-Z0-9_.-]*([@\\][a-zA-Z0-9_][a-zA-Z0-9_.-]*)?$'
+    [[ $decoded =~ $username_pattern ]] || fail 'Unsupported SSH username. Use an SSH config alias instead.'
+    args+=(-l "$decoded")
+fi
+args+=(-- "$host")
+
+if [[ -n $path ]]; then
+    decode "$path"
+    # SSH sends a command string to the remote login shell, not an argument array.
+    quoted=${decoded//\'/\'\\\'\'}
+    args+=("cd '$quoted' && exec \"\${SHELL:-/bin/sh}\" -l")
+fi
+
+# Keep diagnostics visible on failure without holding successful sessions open.
+exec konsole -e bash -c '
+    ssh "$@" && exit 0
+    status=$?
+    printf "\nSSH exited with status %d. Press Enter to close." "$status" >&2
+    read -r || :
+    exit "$status"
+' open-ssh "${args[@]}"
